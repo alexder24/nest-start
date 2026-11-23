@@ -1,8 +1,13 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ILike, type Repository } from 'typeorm';
+import { ILike, IsNull, type Repository } from 'typeorm';
 import { User } from './user.entity.js';
 import type { GetUsersQueryDto } from './dto/get-users-query.dto.js';
+import type { UpdateProfileDto } from './dto/update-profile.dto.js';
 
 export interface UserProfile {
   id: number;
@@ -76,5 +81,31 @@ export class UsersService {
         totalPages: Math.ceil(total / limit),
       },
     };
+  }
+
+  async updateProfile(userId: number, dto: UpdateProfileDto) {
+    const updates: Partial<Pick<User, 'login' | 'email' | 'age' | 'bio'>> = {};
+
+    if (dto.login !== undefined) updates.login = dto.login;
+    if (dto.email !== undefined) updates.email = dto.email;
+    if (dto.age !== undefined) updates.age = dto.age;
+    if (dto.bio !== undefined) updates.bio = dto.bio;
+
+    if (Object.keys(updates).length === 0) {
+      throw new BadRequestException(
+        'Передайте хотя бы одно поле для обновления',
+      );
+    }
+
+    const result = await this.usersRepository.update(
+      { id: userId, deletedAt: IsNull() },
+      updates,
+    );
+
+    if (!result.affected) {
+      throw new NotFoundException('Пользователь не найден');
+    }
+
+    return this.getProfile(userId);
   }
 }
