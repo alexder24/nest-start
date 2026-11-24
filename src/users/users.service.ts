@@ -108,4 +108,18 @@ export class UsersService {
 
     return this.getProfile(userId);
   }
+
+  async deleteProfile(userId: number): Promise<void> {
+    await this.usersRepository.manager.transaction(async (manager) => {
+      const usersRepository = manager.getRepository(User);
+      const updateResult = await usersRepository.update(
+        { id: userId, deletedAt: IsNull() },
+        { refreshTokenHash: null },
+      );
+      if (!updateResult.affected) {
+        throw new NotFoundException('Пользователь не найден');
+      }
+      await usersRepository.softDelete({ id: userId, deletedAt: IsNull() });
+    });
+  }
 }
