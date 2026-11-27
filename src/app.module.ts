@@ -1,15 +1,16 @@
-import { Module } from '@nestjs/common';
+import { Module, ValidationPipe } from '@nestjs/common';
+import { APP_FILTER, APP_PIPE } from '@nestjs/core';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
-import { ConfigModule } from '@nestjs/config';
-import { ConfigService } from '@nestjs/config';
-import { TypeOrmModule } from '@nestjs/typeorm';
+import { AuthModule } from './auth/auth.module.js';
+import { ApiExceptionFilter } from './common/filters/api-exception.filter.js';
 import appConfig from './config/app.config.js';
 import databaseConfig from './config/database.config.js';
 import { envSchema } from './config/env.schema.js';
-import { User } from './users/user.entity.js';
-import { AuthModule } from './auth/auth.module.js';
 import jwtConfig from './config/jwt.config.js';
+import { User } from './users/user.entity.js';
 import { UsersModule } from './users/users.module.js';
 
 @Module({
@@ -41,6 +42,21 @@ import { UsersModule } from './users/users.module.js';
     }),
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    {
+      provide: APP_PIPE,
+      useFactory: () =>
+        new ValidationPipe({
+          whitelist: true,
+          forbidNonWhitelisted: true,
+          transform: true,
+        }),
+    },
+    {
+      provide: APP_FILTER,
+      useClass: ApiExceptionFilter,
+    },
+  ],
 })
 export class AppModule {}
