@@ -32,8 +32,10 @@ export interface TokenPairResponse {
 
 export type RegisterResponse = UserProfileResponse & TokenPairResponse;
 
+export type UserListItemResponse = Omit<UserProfileResponse, 'email'>;
+
 export interface UsersListResponse {
-  items: UserProfileResponse[];
+  items: UserListItemResponse[];
   meta: {
     total: number;
     page: number;

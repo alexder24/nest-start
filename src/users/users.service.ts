@@ -1,79 +1,51 @@
 import {
+  BadRequestException,
   Injectable,
   NotFoundException,
-  BadRequestException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { ILike, IsNull, type Repository } from 'typeorm';
-import { User } from './user.entity.js';
 import type { GetUsersQueryDto } from './dto/get-users-query.dto.js';
 import type { UpdateProfileDto } from './dto/update-profile.dto.js';
+import {
+  UsersRepository,
+  type UpdateUserProfileData,
+  type UserListItem,
+  type UserProfile,
+} from './users.repository.js';
 
-export interface UserProfile {
-  id: number;
-  login: string;
-  email: string;
-  age: number;
-  bio: string;
-}
+export type { UserListItem, UserProfile };
 
 @Injectable()
 export class UsersService {
-  constructor(
-    @InjectRepository(User)
-    private readonly usersRepository: Repository<User>,
-  ) {}
-
-  private toPublicProfile(user: User): UserProfile {
-    return {
-      id: user.id,
-      login: user.login,
-      email: user.email,
-      age: user.age,
-      bio: user.bio,
-    };
-  }
+  constructor(private readonly usersRepository: UsersRepository) {}
 
   async getProfile(userId: number): Promise<UserProfile> {
-    const user = await this.usersRepository.findOne({
-      where: { id: userId },
-      select: {
-        id: true,
-        login: true,
-        email: true,
-        age: true,
-        bio: true,
-      },
-    });
+    const user = await this.usersRepository.findProfileById(userId);
 
     if (!user) {
       throw new NotFoundException('Пользователь не найден');
     }
 
-    return this.toPublicProfile(user);
+    return user;
   }
 
-  async findAll(query: GetUsersQueryDto) {
-    const { page, limit } = query;
-    const search = query.search?.trim();
-    const where = search ? { login: ILike(`%${search}%`) } : {};
-
-    const [users, total] = await this.usersRepository.findAndCount({
-      where,
-      select: {
-        id: true,
-        login: true,
-        email: true,
-        age: true,
-        bio: true,
-      },
-      order: { id: 'ASC' },
-      skip: (page - 1) * limit,
-      take: limit,
+  async findAll(query: GetUsersQueryDto): Promise<{
+    items: UserListItem[];
+    meta: {
+      total: number;
+      page: number;
+      limit: number;
+      totalPages: number;
+    };
+  }> {
+    const { page, limit, search } = query;
+    const { items, total } = await this.usersRepository.findPaginated({
+      page,
+      limit,
+      search,
     });
 
     return {
-      items: users.map((user) => this.toPublicProfile(user)),
+      items,
       meta: {
         total,
         page,
@@ -83,8 +55,11 @@ export class UsersService {
     };
   }
 
-  async updateProfile(userId: number, dto: UpdateProfileDto) {
-    const updates: Partial<Pick<User, 'login' | 'email' | 'age' | 'bio'>> = {};
+  async updateProfile(
+    userId: number,
+    dto: UpdateProfileDto,
+  ): Promise<UserProfile> {
+    const updates: UpdateUserProfileData = {};
 
     if (dto.login !== undefined) updates.login = dto.login;
     if (dto.email !== undefined) updates.email = dto.email;
@@ -97,12 +72,12 @@ export class UsersService {
       );
     }
 
-    const result = await this.usersRepository.update(
-      { id: userId, deletedAt: IsNull() },
+    const updated = await this.usersRepository.updateProfileById(
+      userId,
       updates,
     );
 
-    if (!result.affected) {
+    if (!updated) {
       throw new NotFoundException('Пользователь не найден');
     }
 
@@ -110,16 +85,10 @@ export class UsersService {
   }
 
   async deleteProfile(userId: number): Promise<void> {
-    await this.usersRepository.manager.transaction(async (manager) => {
-      const usersRepository = manager.getRepository(User);
-      const updateResult = await usersRepository.update(
-        { id: userId, deletedAt: IsNull() },
-        { refreshTokenHash: null },
-      );
-      if (!updateResult.affected) {
-        throw new NotFoundException('Пользователь не найден');
-      }
-      await usersRepository.softDelete({ id: userId, deletedAt: IsNull() });
-    });
+    const deleted = await this.usersRepository.softDeleteAndRevoke(userId);
+
+    if (!deleted) {
+      throw new NotFoundException('Пользователь не найден');
+    }
   }
 }

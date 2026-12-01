@@ -1,9 +1,7 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import type { Repository } from 'typeorm';
-import { User } from '../users/user.entity.js';
-import type { RegisterDto } from './dto/register.dto.js';
+import { UsersRepository } from '../users/users.repository.js';
 import type { LoginDto } from './dto/login.dto.js';
+import type { RegisterDto } from './dto/register.dto.js';
 import { PasswordHasher } from './password-hasher.service.js';
 import { TokenService } from './token.service.js';
 
@@ -12,46 +10,39 @@ export class AuthService {
   constructor(
     private readonly passwordHasher: PasswordHasher,
     private readonly tokenService: TokenService,
-    @InjectRepository(User)
-    private readonly usersRepository: Repository<User>,
+    private readonly usersRepository: UsersRepository,
   ) {}
 
   async register(dto: RegisterDto) {
     const passwordHash = await this.passwordHasher.hash(dto.password);
 
-    return this.usersRepository.manager.transaction(async (manager) => {
-      const usersRepository = manager.getRepository(User);
-      const user = usersRepository.create({
+    return this.usersRepository.createWithRefreshToken(
+      {
         login: dto.login,
         email: dto.email,
         age: dto.age,
         bio: dto.bio,
         passwordHash,
-      });
+      },
+      async (user) => {
+        const tokens = await this.tokenService.issuePair(user.id);
+        const refreshTokenHash = this.tokenService.hashRefreshToken(
+          tokens.refresh_token,
+        );
 
-      const savedUser = await usersRepository.save(user);
-      const tokens = await this.tokenService.issuePair(savedUser.id);
-      const refreshTokenHash = this.tokenService.hashRefreshToken(
-        tokens.refresh_token,
-      );
-
-      await usersRepository.update(savedUser.id, { refreshTokenHash });
-
-      return {
-        id: savedUser.id,
-        login: savedUser.login,
-        email: savedUser.email,
-        age: savedUser.age,
-        bio: savedUser.bio,
-        ...tokens,
-      };
-    });
+        return {
+          refreshTokenHash,
+          result: {
+            ...user,
+            ...tokens,
+          },
+        };
+      },
+    );
   }
 
   async login(dto: LoginDto) {
-    const user = await this.usersRepository.findOne({
-      where: { login: dto.login },
-    });
+    const user = await this.usersRepository.findActiveAuthByLogin(dto.login);
 
     if (!user) {
       throw new UnauthorizedException('Неверный логин или пароль');
@@ -71,29 +62,27 @@ export class AuthService {
       tokens.refresh_token,
     );
 
-    await this.usersRepository.update(user.id, { refreshTokenHash });
+    await this.usersRepository.updateRefreshTokenHash(user.id, refreshTokenHash);
 
     return tokens;
   }
 
   async logout(userId: number): Promise<void> {
-    await this.usersRepository.update(userId, { refreshTokenHash: null });
+    await this.usersRepository.updateRefreshTokenHash(userId, null);
   }
 
   async refresh(refreshToken: string) {
     const payload = await this.tokenService.verifyRefreshToken(refreshToken);
     const userId = Number(payload.sub);
 
-    const user = await this.usersRepository.findOne({
-      where: { id: userId },
-    });
-
-    if (!user || !user.refreshTokenHash) {
+    if (!Number.isInteger(userId) || userId <= 0) {
       throw new UnauthorizedException('Токен отозван или недействителен');
     }
 
+    const user = await this.usersRepository.findActiveAuthById(userId);
     const tokenHash = this.tokenService.hashRefreshToken(refreshToken);
-    if (user.refreshTokenHash !== tokenHash) {
+
+    if (!user || !user.refreshTokenHash || user.refreshTokenHash !== tokenHash) {
       throw new UnauthorizedException('Токен отозван или недействителен');
     }
 
@@ -102,9 +91,15 @@ export class AuthService {
       tokens.refresh_token,
     );
 
-    await this.usersRepository.update(user.id, {
-      refreshTokenHash: newRefreshTokenHash,
-    });
+    const rotated = await this.usersRepository.rotateRefreshTokenHash(
+      user.id,
+      tokenHash,
+      newRefreshTokenHash,
+    );
+
+    if (!rotated) {
+      throw new UnauthorizedException('Токен отозван или недействителен');
+    }
 
     return tokens;
   }

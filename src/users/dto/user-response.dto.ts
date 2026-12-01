@@ -6,6 +6,13 @@ export class UserProfileResponseDto {
   bio: string;
 }
 
+export class UserListItemDto {
+  id: number;
+  login: string;
+  age: number;
+  bio: string;
+}
+
 export class PaginationMetaDto {
   total: number;
   page: number;
@@ -14,6 +21,6 @@ export class PaginationMetaDto {
 }
 
 export class UsersListResponseDto {
-  items: UserProfileResponseDto[];
+  items: UserListItemDto[];
   meta: PaginationMetaDto;
 }

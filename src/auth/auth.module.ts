@@ -1,17 +1,14 @@
 import { Module } from '@nestjs/common';
-import { JwtModule } from '@nestjs/jwt';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { User } from '../users/user.entity.js';
+import { UsersModule } from '../users/users.module.js';
 import { AuthController } from './auth.controller.js';
+import { AuthGuardModule } from './auth-guard.module.js';
 import { AuthService } from './auth.service.js';
-import { AuthGuard } from './guards/auth.guard.js';
 import { PasswordHasher } from './password-hasher.service.js';
 import { TokenService } from './token.service.js';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([User]), JwtModule.register({})],
+  imports: [UsersModule, AuthGuardModule],
   controllers: [AuthController],
-  providers: [AuthService, PasswordHasher, TokenService, AuthGuard],
-  exports: [AuthGuard, JwtModule],
+  providers: [AuthService, PasswordHasher, TokenService],
 })
 export class AuthModule {}

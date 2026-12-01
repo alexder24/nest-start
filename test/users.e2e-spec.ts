@@ -85,6 +85,7 @@ describe('Users API (e2e)', () => {
       });
       expect(page1.items.map((item) => item.id)).toEqual([u1.id, u2.id]);
       for (const item of page1.items) {
+        expect(item).not.toHaveProperty('email');
         expect(item).not.toHaveProperty('password');
         expect(item).not.toHaveProperty('passwordHash');
         expect(item).not.toHaveProperty('refreshTokenHash');
