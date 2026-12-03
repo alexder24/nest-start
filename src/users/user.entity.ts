@@ -10,10 +10,10 @@ export class User {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @Column('varchar', { unique: true })
+  @Column('varchar', { length: 64, unique: true })
   login: string;
 
-  @Column('varchar', { unique: true })
+  @Column('varchar', { length: 255, unique: true })
   email: string;
 
   @Column('text', { name: 'password_hash' })

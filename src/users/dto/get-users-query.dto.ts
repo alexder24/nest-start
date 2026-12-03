@@ -10,11 +10,17 @@ import {
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
 export class GetUsersQueryDto {
-  @ApiPropertyOptional({ type: Number, default: 1, minimum: 1 })
+  @ApiPropertyOptional({
+    type: Number,
+    default: 1,
+    minimum: 1,
+    maximum: 10000,
+  })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(10000)
   page: number = 1;
 
   @ApiPropertyOptional({ type: Number, default: 10, minimum: 1, maximum: 100 })

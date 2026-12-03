@@ -13,10 +13,12 @@ export class UpdateProfileDto {
   @ValidateIf((_, value: unknown) => value !== undefined)
   @IsString()
   @Matches(/\S/)
+  @MaxLength(64)
   login?: string;
 
   @ValidateIf((_, value: unknown) => value !== undefined)
   @IsEmail()
+  @MaxLength(255)
   email?: string;
 
   @ValidateIf((_, value: unknown) => value !== undefined)

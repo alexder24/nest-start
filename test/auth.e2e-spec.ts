@@ -81,6 +81,16 @@ describe('Auth & Guard API (e2e)', () => {
       expect(body.error).toBe('Bad Request');
       expect(Array.isArray(body.message)).toBe(true);
       expect(body.message.length).toBeGreaterThan(0);
+
+      await request(app.getHttpServer())
+        .post('/auth/register')
+        .send(
+          buildRegisterPayload({
+            login: 'a'.repeat(65),
+            email: `${'a'.repeat(245)}@example.test`,
+          }),
+        )
+        .expect(400);
     });
 
     it('returns 409 when login or email is already taken', async () => {
@@ -221,6 +231,31 @@ describe('Auth & Guard API (e2e)', () => {
       await request(app.getHttpServer())
         .post('/auth/refresh')
         .send({ refresh_token: newTokens.refresh_token })
+        .expect(200);
+    });
+
+    it('allows only one request to succeed on concurrent refresh with the same token', async () => {
+      const { body: user } = await registerUser(app);
+
+      const responses = await Promise.all([
+        request(app.getHttpServer())
+          .post('/auth/refresh')
+          .send({ refresh_token: user.refresh_token }),
+        request(app.getHttpServer())
+          .post('/auth/refresh')
+          .send({ refresh_token: user.refresh_token }),
+      ]);
+
+      const statuses = responses.map((res) => res.status).sort((a, b) => a - b);
+      expect(statuses).toEqual([200, 401]);
+
+      const winner = responses.find((res) => res.status === 200);
+      expect(winner).toBeDefined();
+      const winningTokens = winner?.body as TokenPairResponse;
+
+      await request(app.getHttpServer())
+        .post('/auth/refresh')
+        .send({ refresh_token: winningTokens.refresh_token })
         .expect(200);
     });
 

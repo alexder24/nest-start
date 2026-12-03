@@ -12,9 +12,11 @@ import {
 export class RegisterDto {
   @IsString()
   @Matches(/\S/)
+  @MaxLength(64)
   login: string;
 
   @IsEmail()
+  @MaxLength(255)
   email: string;
 
   @IsString()

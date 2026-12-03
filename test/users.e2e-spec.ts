@@ -144,6 +144,11 @@ describe('Users API (e2e)', () => {
         .expect(400);
 
       await request(app.getHttpServer())
+        .get('/users?page=10001')
+        .set('Authorization', `Bearer ${user.access_token}`)
+        .expect(400);
+
+      await request(app.getHttpServer())
         .get('/users?limit=101')
         .set('Authorization', `Bearer ${user.access_token}`)
         .expect(400);
@@ -219,6 +224,18 @@ describe('Users API (e2e)', () => {
         .patch('/users/me')
         .set('Authorization', `Bearer ${user.access_token}`)
         .send({ email: 'bad-email' })
+        .expect(400);
+
+      await request(app.getHttpServer())
+        .patch('/users/me')
+        .set('Authorization', `Bearer ${user.access_token}`)
+        .send({ login: 'a'.repeat(65) })
+        .expect(400);
+
+      await request(app.getHttpServer())
+        .patch('/users/me')
+        .set('Authorization', `Bearer ${user.access_token}`)
+        .send({ email: `${'a'.repeat(245)}@example.test` })
         .expect(400);
 
       await request(app.getHttpServer())
