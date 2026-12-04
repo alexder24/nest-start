@@ -1,4 +1,5 @@
-import { Type } from 'class-transformer';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
 import {
   IsInt,
   IsOptional,
@@ -7,32 +8,39 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { trimString } from '../../common/utils/string-transforms.js';
+import { USERS_PAGINATION } from '../users.constants.js';
 
 export class GetUsersQueryDto {
   @ApiPropertyOptional({
     type: Number,
-    default: 1,
-    minimum: 1,
-    maximum: 10000,
+    default: USERS_PAGINATION.DEFAULT_PAGE,
+    minimum: USERS_PAGINATION.MIN_PAGE,
+    maximum: USERS_PAGINATION.MAX_PAGE,
   })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
-  @Min(1)
-  @Max(10000)
-  page: number = 1;
+  @Min(USERS_PAGINATION.MIN_PAGE)
+  @Max(USERS_PAGINATION.MAX_PAGE)
+  page: number = USERS_PAGINATION.DEFAULT_PAGE;
 
-  @ApiPropertyOptional({ type: Number, default: 10, minimum: 1, maximum: 100 })
+  @ApiPropertyOptional({
+    type: Number,
+    default: USERS_PAGINATION.DEFAULT_LIMIT,
+    minimum: USERS_PAGINATION.MIN_LIMIT,
+    maximum: USERS_PAGINATION.MAX_LIMIT,
+  })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
-  @Min(1)
-  @Max(100)
-  limit: number = 10;
+  @Min(USERS_PAGINATION.MIN_LIMIT)
+  @Max(USERS_PAGINATION.MAX_LIMIT)
+  limit: number = USERS_PAGINATION.DEFAULT_LIMIT;
 
+  @Transform(({ value }) => trimString(value))
   @IsOptional()
   @IsString()
-  @MaxLength(100)
+  @MaxLength(USERS_PAGINATION.SEARCH_MAX_LENGTH)
   search?: string;
 }

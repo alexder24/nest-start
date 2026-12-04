@@ -1,8 +1,8 @@
 import { registerAs } from '@nestjs/config';
-import { envSchema } from './env.schema.js';
+import { databaseEnvSchema } from './env.schema.js';
 
 export function readDatabaseConfig() {
-  const env = envSchema.parse(process.env);
+  const env = databaseEnvSchema.parse(process.env);
 
   return {
     host: env.DB_HOST,

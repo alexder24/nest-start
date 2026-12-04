@@ -43,7 +43,7 @@ describe('Users API (e2e)', () => {
         login: 'alice',
         email: firstUser.email,
         age: firstUser.age,
-        bio: firstUser.bio,
+        description: firstUser.description,
       });
 
       const secondRes = await request(app.getHttpServer())
@@ -56,7 +56,7 @@ describe('Users API (e2e)', () => {
         login: 'bob',
         email: secondUser.email,
         age: secondUser.age,
-        bio: secondUser.bio,
+        description: secondUser.description,
       });
     });
   });
@@ -135,6 +135,31 @@ describe('Users API (e2e)', () => {
       expect(empty.meta.total).toBe(0);
     });
 
+    it('escapes LIKE wildcards % and _ in search query', async () => {
+      const { body: authUser } = await registerUser(app, {
+        login: 'dev_100%',
+      });
+      await registerUser(app, { login: 'devX100' });
+
+      const percentRes = await request(app.getHttpServer())
+        .get('/users?search=%25')
+        .set('Authorization', `Bearer ${authUser.access_token}`)
+        .expect(200);
+
+      expect((percentRes.body as UsersListResponse).items.map((i) => i.login)).toEqual([
+        'dev_100%',
+      ]);
+
+      const underscoreRes = await request(app.getHttpServer())
+        .get('/users?search=dev_')
+        .set('Authorization', `Bearer ${authUser.access_token}`)
+        .expect(200);
+
+      expect((underscoreRes.body as UsersListResponse).items.map((i) => i.login)).toEqual([
+        'dev_100%',
+      ]);
+    });
+
     it('returns 400 for invalid pagination or unknown query parameters', async () => {
       const { body: user } = await registerUser(app);
 
@@ -169,17 +194,17 @@ describe('Users API (e2e)', () => {
     it('updates only the authenticated user profile', async () => {
       const { body: firstUser } = await registerUser(app, {
         age: 20,
-        bio: 'Old bio',
+        description: 'Old description',
       });
       const { body: secondUser } = await registerUser(app, {
         age: 30,
-        bio: 'Second bio',
+        description: 'Second description',
       });
 
       const response = await request(app.getHttpServer())
         .patch('/users/me')
         .set('Authorization', `Bearer ${firstUser.access_token}`)
-        .send({ age: 26, bio: 'Updated bio' })
+        .send({ age: 26, description: 'Updated description' })
         .expect(200);
 
       const updated = response.body as UserProfileResponse;
@@ -188,7 +213,7 @@ describe('Users API (e2e)', () => {
         login: firstUser.login,
         email: firstUser.email,
         age: 26,
-        bio: 'Updated bio',
+        description: 'Updated description',
       });
 
       const secondProfileRes = await request(app.getHttpServer())
@@ -201,7 +226,7 @@ describe('Users API (e2e)', () => {
         login: secondUser.login,
         email: secondUser.email,
         age: 30,
-        bio: 'Second bio',
+        description: 'Second description',
       });
     });
 
@@ -217,7 +242,7 @@ describe('Users API (e2e)', () => {
       await request(app.getHttpServer())
         .patch('/users/me')
         .set('Authorization', `Bearer ${user.access_token}`)
-        .send({ bio: null })
+        .send({ description: null })
         .expect(400);
 
       await request(app.getHttpServer())
@@ -260,6 +285,63 @@ describe('Users API (e2e)', () => {
         .set('Authorization', `Bearer ${firstUser.access_token}`)
         .send({ email: secondUser.email })
         .expect(409);
+    });
+  });
+
+  describe('PATCH /users/me/password', () => {
+    it('changes password, revokes refresh token, and validates current/new passwords', async () => {
+      const { payload, body: user } = await registerUser(app);
+
+      await request(app.getHttpServer())
+        .patch('/users/me/password')
+        .set('Authorization', `Bearer ${user.access_token}`)
+        .send({
+          currentPassword: 'WrongPassword123!',
+          newPassword: 'NewPassword123!',
+        })
+        .expect(401);
+
+      await request(app.getHttpServer())
+        .patch('/users/me/password')
+        .set('Authorization', `Bearer ${user.access_token}`)
+        .send({
+          currentPassword: payload.password,
+          newPassword: payload.password,
+        })
+        .expect(400);
+
+      await request(app.getHttpServer())
+        .patch('/users/me/password')
+        .set('Authorization', `Bearer ${user.access_token}`)
+        .send({
+          currentPassword: payload.password,
+          newPassword: '        ',
+        })
+        .expect(400);
+
+      await request(app.getHttpServer())
+        .patch('/users/me/password')
+        .set('Authorization', `Bearer ${user.access_token}`)
+        .send({
+          currentPassword: payload.password,
+          newPassword: 'NewPassword123!',
+        })
+        .expect(204);
+
+      await request(app.getHttpServer())
+        .post('/auth/refresh')
+        .send({ refresh_token: user.refresh_token })
+        .expect(401);
+
+      await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ login: payload.login, password: payload.password })
+        .expect(401);
+
+      await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ login: payload.login, password: 'NewPassword123!' })
+        .expect(200);
     });
   });
 
@@ -317,7 +399,7 @@ describe('Users API (e2e)', () => {
       await request(app.getHttpServer())
         .patch('/users/me')
         .set('Authorization', `Bearer ${targetUser.access_token}`)
-        .send({ bio: 'After delete' })
+        .send({ description: 'After delete' })
         .expect(404);
 
       await request(app.getHttpServer())

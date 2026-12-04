@@ -1,26 +1,14 @@
 import {
-  Controller,
-  Get,
-  UseGuards,
-  Query,
   Body,
-  Patch,
+  Controller,
   Delete,
+  Get,
   HttpCode,
   HttpStatus,
+  Patch,
+  Query,
+  UseGuards,
 } from '@nestjs/common';
-import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
-import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator.js';
-import { AuthGuard } from '../auth/guards/auth.guard.js';
-import { UsersService } from './users.service.js';
-import type { UserProfile } from './users.service.js';
-import { GetUsersQueryDto } from './dto/get-users-query.dto.js';
-import { UpdateProfileDto } from './dto/update-profile.dto.js';
-import { ApiErrorResponseDto } from '../common/dto/api-error-response.dto.js';
-import {
-  UserProfileResponseDto,
-  UsersListResponseDto,
-} from './dto/user-response.dto.js';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -32,6 +20,18 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
+import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator.js';
+import { AuthGuard } from '../auth/guards/auth.guard.js';
+import { ApiErrorResponseDto } from '../common/dto/api-error-response.dto.js';
+import { ChangePasswordDto } from './dto/change-password.dto.js';
+import { GetUsersQueryDto } from './dto/get-users-query.dto.js';
+import { UpdateProfileDto } from './dto/update-profile.dto.js';
+import {
+  UserProfileResponseDto,
+  UsersListResponseDto,
+} from './dto/user-response.dto.js';
+import { UsersService, type UserProfile } from './users.service.js';
 
 @Controller('users')
 @ApiTags('users')
@@ -54,7 +54,7 @@ export class UsersController {
   @ApiOperation({ summary: 'Получить список пользователей' })
   @ApiOkResponse({ type: UsersListResponseDto })
   @ApiBadRequestResponse({ type: ApiErrorResponseDto })
-  findAll(@Query() query: GetUsersQueryDto) {
+  findAll(@Query() query: GetUsersQueryDto): Promise<UsersListResponseDto> {
     return this.usersService.findAll(query);
   }
 
@@ -70,6 +70,20 @@ export class UsersController {
     @Body() dto: UpdateProfileDto,
   ): Promise<UserProfile> {
     return this.usersService.updateProfile(user.id, dto);
+  }
+
+  @UseGuards(AuthGuard)
+  @Patch('me/password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Сменить пароль' })
+  @ApiNoContentResponse({ description: 'Пароль обновлён' })
+  @ApiBadRequestResponse({ type: ApiErrorResponseDto })
+  @ApiNotFoundResponse({ type: ApiErrorResponseDto })
+  changePassword(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: ChangePasswordDto,
+  ): Promise<void> {
+    return this.usersService.changePassword(user.id, dto);
   }
 
   @UseGuards(AuthGuard)

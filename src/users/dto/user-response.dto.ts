@@ -3,14 +3,14 @@ export class UserProfileResponseDto {
   login: string;
   email: string;
   age: number;
-  bio: string;
+  description: string;
 }
 
 export class UserListItemDto {
   id: number;
   login: string;
   age: number;
-  bio: string;
+  description: string;
 }
 
 export class PaginationMetaDto {

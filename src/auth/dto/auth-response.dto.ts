@@ -8,7 +8,7 @@ export class RegisterResponseDto extends TokenPairResponseDto {
   login: string;
   email: string;
   age: number;
-  bio: string;
+  description: string;
 }
 
 export class LogoutResponseDto {

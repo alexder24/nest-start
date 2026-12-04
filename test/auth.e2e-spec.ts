@@ -47,7 +47,7 @@ describe('Auth & Guard API (e2e)', () => {
       expect(body.login).toBe(payload.login);
       expect(body.email).toBe(payload.email);
       expect(body.age).toBe(payload.age);
-      expect(body.bio).toBe(payload.bio);
+      expect(body.description).toBe(payload.description);
       expect(body.access_token).toBeTypeOf('string');
       expect(body.refresh_token).toBeTypeOf('string');
       expect(body).not.toHaveProperty('password');
@@ -71,7 +71,7 @@ describe('Auth & Guard API (e2e)', () => {
           email: 'not-an-email',
           password: '123',
           age: -1,
-          bio: 'ok',
+          description: 'ok',
           extraField: 'forbidden',
         })
         .expect(400);
@@ -91,10 +91,57 @@ describe('Auth & Guard API (e2e)', () => {
           }),
         )
         .expect(400);
+
+      await request(app.getHttpServer())
+        .post('/auth/register')
+        .send(buildRegisterPayload({ age: 131 }))
+        .expect(400);
+
+      await request(app.getHttpServer())
+        .post('/auth/register')
+        .send(buildRegisterPayload({ description: 'a'.repeat(1001) }))
+        .expect(400);
+
+      await request(app.getHttpServer())
+        .post('/auth/register')
+        .send(buildRegisterPayload({ password: 'a'.repeat(129) }))
+        .expect(400);
+
+      await request(app.getHttpServer())
+        .post('/auth/register')
+        .send(buildRegisterPayload({ password: '        ' }))
+        .expect(400);
     });
 
-    it('returns 409 when login or email is already taken', async () => {
-      const { payload } = await registerUser(app);
+    it('accepts age boundaries (0 and 130) and trims/lowercases strings', async () => {
+      const response = await request(app.getHttpServer())
+        .post('/auth/register')
+        .send(
+          buildRegisterPayload({
+            login: '  alice_trimmed  ',
+            email: '  Alice.Trim@Example.TEST  ',
+            age: 0,
+            description: '  hello description  ',
+          }),
+        )
+        .expect(201);
+
+      const body = response.body as RegisterResponse;
+      expect(body.login).toBe('alice_trimmed');
+      expect(body.email).toBe('alice.trim@example.test');
+      expect(body.age).toBe(0);
+      expect(body.description).toBe('hello description');
+
+      await request(app.getHttpServer())
+        .post('/auth/register')
+        .send(buildRegisterPayload({ age: 130, description: 'b'.repeat(1000) }))
+        .expect(201);
+    });
+
+    it('returns 409 when login or email is already taken (case-insensitive for email)', async () => {
+      const { payload } = await registerUser(app, {
+        email: 'CaseUser@Example.test',
+      });
 
       const duplicateLoginRes = await request(app.getHttpServer())
         .post('/auth/register')
@@ -105,10 +152,35 @@ describe('Auth & Guard API (e2e)', () => {
 
       const duplicateEmailRes = await request(app.getHttpServer())
         .post('/auth/register')
-        .send(buildRegisterPayload({ email: payload.email }))
+        .send(buildRegisterPayload({ email: 'caseuser@EXAMPLE.test' }))
         .expect(409);
 
       expect((duplicateEmailRes.body as ApiErrorResponse).statusCode).toBe(409);
+    });
+
+    it('allows re-registering with the same login and email after soft delete', async () => {
+      const { payload, body: registered } = await registerUser(app, {
+        login: 'reusable_login',
+        email: 'reusable@example.test',
+      });
+
+      await request(app.getHttpServer())
+        .delete('/users/me')
+        .set('Authorization', `Bearer ${registered.access_token}`)
+        .expect(204);
+
+      const secondResponse = await request(app.getHttpServer())
+        .post('/auth/register')
+        .send({
+          ...payload,
+          email: 'REUSABLE@EXAMPLE.TEST',
+        })
+        .expect(201);
+
+      const recreated = secondResponse.body as RegisterResponse;
+      expect(recreated.id).not.toBe(registered.id);
+      expect(recreated.login).toBe('reusable_login');
+      expect(recreated.email).toBe('reusable@example.test');
     });
   });
 
@@ -166,7 +238,7 @@ describe('Auth & Guard API (e2e)', () => {
         login: user.login,
         email: user.email,
         age: user.age,
-        bio: user.bio,
+        description: user.description,
       });
     });
 

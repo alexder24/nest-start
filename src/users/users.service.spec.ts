@@ -1,5 +1,10 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { vi } from 'vitest';
+import type { PasswordHasher } from '../auth/password-hasher.service.js';
 import type { UsersRepository } from './users.repository.js';
 import { UsersService } from './users.service.js';
 
@@ -11,9 +16,19 @@ describe('UsersService', () => {
     updateProfileById: ReturnType<
       typeof vi.fn<UsersRepository['updateProfileById']>
     >;
+    findActivePasswordById: ReturnType<
+      typeof vi.fn<UsersRepository['findActivePasswordById']>
+    >;
+    updatePasswordAndRevoke: ReturnType<
+      typeof vi.fn<UsersRepository['updatePasswordAndRevoke']>
+    >;
     softDeleteAndRevoke: ReturnType<
       typeof vi.fn<UsersRepository['softDeleteAndRevoke']>
     >;
+  };
+  let passwordHasher: {
+    hash: ReturnType<typeof vi.fn<PasswordHasher['hash']>>;
+    verify: ReturnType<typeof vi.fn<PasswordHasher['verify']>>;
   };
 
   beforeEach(() => {
@@ -21,11 +36,21 @@ describe('UsersService', () => {
       findProfileById: vi.fn<UsersRepository['findProfileById']>(),
       findPaginated: vi.fn<UsersRepository['findPaginated']>(),
       updateProfileById: vi.fn<UsersRepository['updateProfileById']>(),
+      findActivePasswordById:
+        vi.fn<UsersRepository['findActivePasswordById']>(),
+      updatePasswordAndRevoke:
+        vi.fn<UsersRepository['updatePasswordAndRevoke']>(),
       softDeleteAndRevoke: vi.fn<UsersRepository['softDeleteAndRevoke']>(),
+    };
+
+    passwordHasher = {
+      hash: vi.fn<PasswordHasher['hash']>(),
+      verify: vi.fn<PasswordHasher['verify']>(),
     };
 
     usersService = new UsersService(
       usersRepository as unknown as UsersRepository,
+      passwordHasher as unknown as PasswordHasher,
     );
   });
 
@@ -36,7 +61,7 @@ describe('UsersService', () => {
         login: 'alice',
         email: 'alice@example.test',
         age: 25,
-        bio: 'Bio',
+        description: 'Description',
       };
       usersRepository.findProfileById.mockResolvedValue(profile);
 
@@ -56,8 +81,8 @@ describe('UsersService', () => {
   describe('findAll', () => {
     it('returns paginated items and calculates totalPages', async () => {
       const items = [
-        { id: 1, login: 'alice', age: 25, bio: 'Bio 1' },
-        { id: 2, login: 'alex', age: 30, bio: 'Bio 2' },
+        { id: 1, login: 'alice', age: 25, description: 'Description 1' },
+        { id: 2, login: 'alex', age: 30, description: 'Description 2' },
       ];
       usersRepository.findPaginated.mockResolvedValue({ items, total: 5 });
 
@@ -101,36 +126,95 @@ describe('UsersService', () => {
       expect(usersRepository.updateProfileById).not.toHaveBeenCalled();
     });
 
-    it('updates only defined fields and returns refreshed profile', async () => {
+    it('updates only defined fields and returns updated profile from repository', async () => {
       const updatedProfile = {
         id: 1,
         login: 'alice',
         email: 'alice@example.test',
         age: 26,
-        bio: 'Updated bio',
+        description: 'Updated description',
       };
-      usersRepository.updateProfileById.mockResolvedValue(true);
-      usersRepository.findProfileById.mockResolvedValue(updatedProfile);
+      usersRepository.updateProfileById.mockResolvedValue(updatedProfile);
 
       const result = await usersService.updateProfile(1, {
         age: 26,
-        bio: 'Updated bio',
+        description: 'Updated description',
       });
 
       expect(usersRepository.updateProfileById).toHaveBeenCalledWith(1, {
         age: 26,
-        bio: 'Updated bio',
+        description: 'Updated description',
       });
+      expect(usersRepository.findProfileById).not.toHaveBeenCalled();
       expect(result).toEqual(updatedProfile);
     });
 
     it('throws NotFoundException when target user is missing or deleted', async () => {
-      usersRepository.updateProfileById.mockResolvedValue(false);
+      usersRepository.updateProfileById.mockResolvedValue(null);
 
       await expect(
-        usersService.updateProfile(1, { bio: 'New' }),
+        usersService.updateProfile(1, { description: 'New' }),
       ).rejects.toThrow(NotFoundException);
-      expect(usersRepository.findProfileById).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('changePassword', () => {
+    it('throws BadRequestException when newPassword equals currentPassword', async () => {
+      await expect(
+        usersService.changePassword(1, {
+          currentPassword: 'Password123!',
+          newPassword: 'Password123!',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(usersRepository.findActivePasswordById).not.toHaveBeenCalled();
+    });
+
+    it('throws NotFoundException when user is missing', async () => {
+      usersRepository.findActivePasswordById.mockResolvedValue(null);
+
+      await expect(
+        usersService.changePassword(1, {
+          currentPassword: 'Password123!',
+          newPassword: 'NewPassword123!',
+        }),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('throws UnauthorizedException when current password does not match', async () => {
+      usersRepository.findActivePasswordById.mockResolvedValue({
+        id: 1,
+        passwordHash: 'stored-hash',
+      });
+      passwordHasher.verify.mockResolvedValue(false);
+
+      await expect(
+        usersService.changePassword(1, {
+          currentPassword: 'WrongPassword!',
+          newPassword: 'NewPassword123!',
+        }),
+      ).rejects.toThrow(UnauthorizedException);
+      expect(usersRepository.updatePasswordAndRevoke).not.toHaveBeenCalled();
+    });
+
+    it('hashes new password and revokes refresh token', async () => {
+      usersRepository.findActivePasswordById.mockResolvedValue({
+        id: 1,
+        passwordHash: 'stored-hash',
+      });
+      passwordHasher.verify.mockResolvedValue(true);
+      passwordHasher.hash.mockResolvedValue('new-hash');
+      usersRepository.updatePasswordAndRevoke.mockResolvedValue(true);
+
+      await usersService.changePassword(1, {
+        currentPassword: 'Password123!',
+        newPassword: 'NewPassword123!',
+      });
+
+      expect(passwordHasher.hash).toHaveBeenCalledWith('NewPassword123!');
+      expect(usersRepository.updatePasswordAndRevoke).toHaveBeenCalledWith(
+        1,
+        'new-hash',
+      );
     });
   });
 

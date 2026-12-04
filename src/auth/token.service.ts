@@ -3,6 +3,12 @@ import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import jwtConfig from '../config/jwt.config.js';
+import { AUTH_MESSAGES, TOKEN_TYPES } from './auth.constants.js';
+
+export interface TokenPair {
+  access_token: string;
+  refresh_token: string;
+}
 
 @Injectable()
 export class TokenService {
@@ -12,26 +18,27 @@ export class TokenService {
     private readonly config: ConfigType<typeof jwtConfig>,
   ) {}
 
-  async issuePair(userId: number) {
+  async issuePair(userId: number): Promise<TokenPair> {
     const sub = String(userId);
 
-    const accessToken = await this.jwtService.signAsync(
-      { sub, tokenType: 'access' },
-      {
-        algorithm: 'HS256',
-        secret: this.config.accessSecret,
-        expiresIn: this.config.accessTtlSeconds,
-      },
-    );
-
-    const refreshToken = await this.jwtService.signAsync(
-      { sub, tokenType: 'refresh', jti: randomUUID() },
-      {
-        algorithm: 'HS256',
-        secret: this.config.refreshSecret,
-        expiresIn: this.config.refreshTtlSeconds,
-      },
-    );
+    const [accessToken, refreshToken] = await Promise.all([
+      this.jwtService.signAsync(
+        { sub, tokenType: TOKEN_TYPES.ACCESS },
+        {
+          algorithm: 'HS256',
+          secret: this.config.accessSecret,
+          expiresIn: this.config.accessTtlSeconds,
+        },
+      ),
+      this.jwtService.signAsync(
+        { sub, tokenType: TOKEN_TYPES.REFRESH, jti: randomUUID() },
+        {
+          algorithm: 'HS256',
+          secret: this.config.refreshSecret,
+          expiresIn: this.config.refreshTtlSeconds,
+        },
+      ),
+    ]);
 
     return {
       access_token: accessToken,
@@ -44,23 +51,26 @@ export class TokenService {
   }
 
   async verifyRefreshToken(token: string): Promise<{ sub: string }> {
+    let payload: { sub: string; tokenType: string };
     try {
-      const payload = await this.jwtService.verifyAsync<{
+      payload = await this.jwtService.verifyAsync<{
         sub: string;
         tokenType: string;
       }>(token, {
         secret: this.config.refreshSecret,
       });
-
-      if (payload.tokenType !== 'refresh') {
-        throw new UnauthorizedException('Неверный тип токена');
-      }
-
-      return { sub: payload.sub };
     } catch {
       throw new UnauthorizedException(
-        'Недействительный или истёкший refresh-токен',
+        AUTH_MESSAGES.INVALID_OR_EXPIRED_REFRESH_TOKEN,
       );
     }
+
+    if (payload.tokenType !== TOKEN_TYPES.REFRESH) {
+      throw new UnauthorizedException(
+        AUTH_MESSAGES.INVALID_OR_EXPIRED_REFRESH_TOKEN,
+      );
+    }
+
+    return { sub: payload.sub };
   }
 }

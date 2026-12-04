@@ -37,7 +37,7 @@ describe('AppController (e2e)', () => {
           email: `${login}@example.test`,
           passwordHash: 'test-placeholder',
           age: 25,
-          bio: '',
+          description: '',
         });
         await manager.query('SELECT pg_sleep(3)');
       }),

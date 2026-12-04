@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import {
   IsEmail,
   IsInt,
@@ -8,27 +9,37 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import {
+  normalizeEmail,
+  trimString,
+} from '../../common/utils/string-transforms.js';
+import { USER_LIMITS } from '../../users/users.constants.js';
 
 export class RegisterDto {
+  @Transform(({ value }) => trimString(value))
   @IsString()
   @Matches(/\S/)
-  @MaxLength(64)
+  @MaxLength(USER_LIMITS.LOGIN_MAX_LENGTH)
   login: string;
 
+  @Transform(({ value }) => normalizeEmail(value))
   @IsEmail()
-  @MaxLength(255)
+  @MaxLength(USER_LIMITS.EMAIL_MAX_LENGTH)
   email: string;
 
   @IsString()
-  @MinLength(8)
+  @Matches(/\S/)
+  @MinLength(USER_LIMITS.PASSWORD_MIN_LENGTH)
+  @MaxLength(USER_LIMITS.PASSWORD_MAX_LENGTH)
   password: string;
 
   @IsInt()
-  @Min(0)
-  @Max(130)
+  @Min(USER_LIMITS.AGE_MIN)
+  @Max(USER_LIMITS.AGE_MAX)
   age: number;
 
+  @Transform(({ value }) => trimString(value))
   @IsString()
-  @MaxLength(1000)
-  bio: string;
+  @MaxLength(USER_LIMITS.DESCRIPTION_MAX_LENGTH)
+  description: string;
 }

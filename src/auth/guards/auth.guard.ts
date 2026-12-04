@@ -9,6 +9,7 @@ import type { ConfigType } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
 import jwtConfig from '../../config/jwt.config.js';
+import { AUTH_MESSAGES, TOKEN_TYPES } from '../auth.constants.js';
 
 interface JwtPayload {
   sub: string;
@@ -32,22 +33,28 @@ export class AuthGuard implements CanActivate {
     const token = this.extractTokenFromHeader(request);
 
     if (!token) {
-      throw new UnauthorizedException('Токен не предоставлен');
+      throw new UnauthorizedException(AUTH_MESSAGES.TOKEN_NOT_PROVIDED);
     }
 
+    let payload: JwtPayload;
     try {
-      const payload = await this.jwtService.verifyAsync<JwtPayload>(token, {
+      payload = await this.jwtService.verifyAsync<JwtPayload>(token, {
         secret: this.config.accessSecret,
       });
-
-      if (payload.tokenType !== 'access') {
-        throw new UnauthorizedException('Неверный тип токена');
-      }
-
-      request['user'] = { id: Number(payload.sub) };
     } catch {
-      throw new UnauthorizedException('Недействительный или истёкший токен');
+      throw new UnauthorizedException(AUTH_MESSAGES.INVALID_OR_EXPIRED_TOKEN);
     }
+
+    const userId = Number(payload.sub);
+    if (
+      payload.tokenType !== TOKEN_TYPES.ACCESS ||
+      !Number.isInteger(userId) ||
+      userId <= 0
+    ) {
+      throw new UnauthorizedException(AUTH_MESSAGES.INVALID_OR_EXPIRED_TOKEN);
+    }
+
+    request.user = { id: userId };
 
     return true;
   }

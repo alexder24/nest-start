@@ -55,11 +55,10 @@ docker compose exec postgres pg_isready -h 127.0.0.1 -U user -d nest_start
 
 ### 4. Сборка и миграции
 
-Соберите проект и примените миграции на базу из `.env`:
+Соберите проект и примените миграции на базу из `.env` одной командой:
 
 ```bash
-npm run build
-node --env-file=.env ./node_modules/typeorm/cli.js migration:run -d ./dist/config/data-source.js
+npm run migration:run
 ```
 
 ### 5. Запуск приложения
@@ -88,6 +87,7 @@ npm run start:prod
 - `GET /users/me` - получение своего профиля
 - `GET /users` - список пользователей с пагинацией и поиском по логину
 - `PATCH /users/me` - обновление своего профиля
+- `PATCH /users/me/password` - смена пароля
 - `DELETE /users/me` - мягкое удаление своего профиля
 
 ## Тесты и проверки

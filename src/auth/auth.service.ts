@@ -1,9 +1,15 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { UsersRepository } from '../users/users.repository.js';
+import {
+  UsersRepository,
+  type UserProfile,
+} from '../users/users.repository.js';
+import { AUTH_MESSAGES } from './auth.constants.js';
 import type { LoginDto } from './dto/login.dto.js';
 import type { RegisterDto } from './dto/register.dto.js';
 import { PasswordHasher } from './password-hasher.service.js';
-import { TokenService } from './token.service.js';
+import { TokenService, type TokenPair } from './token.service.js';
+
+export type RegisterResult = UserProfile & TokenPair;
 
 @Injectable()
 export class AuthService {
@@ -13,7 +19,7 @@ export class AuthService {
     private readonly usersRepository: UsersRepository,
   ) {}
 
-  async register(dto: RegisterDto) {
+  async register(dto: RegisterDto): Promise<RegisterResult> {
     const passwordHash = await this.passwordHasher.hash(dto.password);
 
     return this.usersRepository.createWithRefreshToken(
@@ -21,7 +27,7 @@ export class AuthService {
         login: dto.login,
         email: dto.email,
         age: dto.age,
-        bio: dto.bio,
+        description: dto.description,
         passwordHash,
       },
       async (user) => {
@@ -41,11 +47,11 @@ export class AuthService {
     );
   }
 
-  async login(dto: LoginDto) {
+  async login(dto: LoginDto): Promise<TokenPair> {
     const user = await this.usersRepository.findActiveAuthByLogin(dto.login);
 
     if (!user) {
-      throw new UnauthorizedException('Неверный логин или пароль');
+      throw new UnauthorizedException(AUTH_MESSAGES.INVALID_CREDENTIALS);
     }
 
     const isPasswordValid = await this.passwordHasher.verify(
@@ -54,7 +60,7 @@ export class AuthService {
     );
 
     if (!isPasswordValid) {
-      throw new UnauthorizedException('Неверный логин или пароль');
+      throw new UnauthorizedException(AUTH_MESSAGES.INVALID_CREDENTIALS);
     }
 
     const tokens = await this.tokenService.issuePair(user.id);
@@ -71,19 +77,23 @@ export class AuthService {
     await this.usersRepository.updateRefreshTokenHash(userId, null);
   }
 
-  async refresh(refreshToken: string) {
+  async refresh(refreshToken: string): Promise<TokenPair> {
     const payload = await this.tokenService.verifyRefreshToken(refreshToken);
     const userId = Number(payload.sub);
 
     if (!Number.isInteger(userId) || userId <= 0) {
-      throw new UnauthorizedException('Токен отозван или недействителен');
+      throw new UnauthorizedException(
+        AUTH_MESSAGES.INVALID_OR_REVOKED_REFRESH_TOKEN,
+      );
     }
 
     const user = await this.usersRepository.findActiveAuthById(userId);
     const tokenHash = this.tokenService.hashRefreshToken(refreshToken);
 
     if (!user || !user.refreshTokenHash || user.refreshTokenHash !== tokenHash) {
-      throw new UnauthorizedException('Токен отозван или недействителен');
+      throw new UnauthorizedException(
+        AUTH_MESSAGES.INVALID_OR_REVOKED_REFRESH_TOKEN,
+      );
     }
 
     const tokens = await this.tokenService.issuePair(user.id);
@@ -98,7 +108,9 @@ export class AuthService {
     );
 
     if (!rotated) {
-      throw new UnauthorizedException('Токен отозван или недействителен');
+      throw new UnauthorizedException(
+        AUTH_MESSAGES.INVALID_OR_REVOKED_REFRESH_TOKEN,
+      );
     }
 
     return tokens;

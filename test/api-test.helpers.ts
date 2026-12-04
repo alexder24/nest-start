@@ -14,7 +14,7 @@ export interface RegisterPayload {
   email: string;
   password: string;
   age: number;
-  bio: string;
+  description: string;
 }
 
 export interface UserProfileResponse {
@@ -22,7 +22,7 @@ export interface UserProfileResponse {
   login: string;
   email: string;
   age: number;
-  bio: string;
+  description: string;
 }
 
 export interface TokenPairResponse {
@@ -77,7 +77,7 @@ export function buildRegisterPayload(
     email: `user_${suffix}@example.test`,
     password: 'Password123!',
     age: 25,
-    bio: 'Test bio',
+    description: 'Test description',
     ...overrides,
   };
 }

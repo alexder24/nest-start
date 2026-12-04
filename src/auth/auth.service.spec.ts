@@ -83,7 +83,7 @@ describe('AuthService', () => {
             login: data.login,
             email: data.email,
             age: data.age,
-            bio: data.bio,
+            description: data.description,
           });
           return result;
         },
@@ -94,7 +94,7 @@ describe('AuthService', () => {
         email: 'alice@example.test',
         password: 'Password123!',
         age: 25,
-        bio: 'Hello',
+        description: 'Hello',
       });
 
       expect(passwordHasher.hash).toHaveBeenCalledWith('Password123!');
@@ -103,7 +103,7 @@ describe('AuthService', () => {
           login: 'alice',
           email: 'alice@example.test',
           age: 25,
-          bio: 'Hello',
+          description: 'Hello',
           passwordHash: 'hashed-password',
         },
         expect.any(Function),
@@ -115,7 +115,7 @@ describe('AuthService', () => {
         login: 'alice',
         email: 'alice@example.test',
         age: 25,
-        bio: 'Hello',
+        description: 'Hello',
         access_token: 'access-1',
         refresh_token: 'refresh-1',
       });

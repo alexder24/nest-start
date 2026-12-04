@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ILike, IsNull, type Repository } from 'typeorm';
+import { escapeLikePattern } from '../common/utils/string-transforms.js';
 import { User } from './user.entity.js';
 
 export interface UserProfile {
@@ -8,21 +9,21 @@ export interface UserProfile {
   login: string;
   email: string;
   age: number;
-  bio: string;
+  description: string;
 }
 
 export interface UserListItem {
   id: number;
   login: string;
   age: number;
-  bio: string;
+  description: string;
 }
 
 export interface CreateUserData {
   login: string;
   email: string;
   age: number;
-  bio: string;
+  description: string;
   passwordHash: string;
 }
 
@@ -43,8 +44,33 @@ export interface FindUsersParams {
 }
 
 export type UpdateUserProfileData = Partial<
-  Pick<User, 'login' | 'email' | 'age' | 'bio'>
+  Pick<User, 'login' | 'email' | 'age' | 'description'>
 >;
+
+const PROFILE_COLUMNS: readonly (keyof UserProfile)[] = [
+  'id',
+  'login',
+  'email',
+  'age',
+  'description',
+];
+
+function isUserProfile(value: unknown): value is UserProfile {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'id' in value &&
+    typeof value.id === 'number' &&
+    'login' in value &&
+    typeof value.login === 'string' &&
+    'email' in value &&
+    typeof value.email === 'string' &&
+    'age' in value &&
+    typeof value.age === 'number' &&
+    'description' in value &&
+    typeof value.description === 'string'
+  );
+}
 
 @Injectable()
 export class UsersRepository {
@@ -70,7 +96,7 @@ export class UsersRepository {
         login: savedUser.login,
         email: savedUser.email,
         age: savedUser.age,
-        bio: savedUser.bio,
+        description: savedUser.description,
       };
 
       const { refreshTokenHash, result } = await createSession(profile);
@@ -87,6 +113,13 @@ export class UsersRepository {
     });
   }
 
+  findActivePasswordById(userId: number): Promise<AuthUserCredentials | null> {
+    return this.usersRepository.findOne({
+      where: { id: userId },
+      select: { id: true, passwordHash: true },
+    });
+  }
+
   findActiveAuthById(id: number): Promise<AuthUserRefreshState | null> {
     return this.usersRepository.findOne({
       where: { id },
@@ -98,7 +131,10 @@ export class UsersRepository {
     userId: number,
     refreshTokenHash: string | null,
   ): Promise<void> {
-    await this.usersRepository.update(userId, { refreshTokenHash });
+    await this.usersRepository.update(
+      { id: userId, deletedAt: IsNull() },
+      { refreshTokenHash },
+    );
   }
 
   async rotateRefreshTokenHash(
@@ -121,7 +157,7 @@ export class UsersRepository {
         login: true,
         email: true,
         age: true,
-        bio: true,
+        description: true,
       },
     });
   }
@@ -132,7 +168,9 @@ export class UsersRepository {
     search,
   }: FindUsersParams): Promise<{ items: UserListItem[]; total: number }> {
     const trimmedSearch = search?.trim();
-    const where = trimmedSearch ? { login: ILike(`%${trimmedSearch}%`) } : {};
+    const where = trimmedSearch
+      ? { login: ILike(`%${escapeLikePattern(trimmedSearch)}%`) }
+      : {};
 
     const [items, total] = await this.usersRepository.findAndCount({
       where,
@@ -140,7 +178,7 @@ export class UsersRepository {
         id: true,
         login: true,
         age: true,
-        bio: true,
+        description: true,
       },
       order: { id: 'ASC' },
       skip: (page - 1) * limit,
@@ -153,10 +191,35 @@ export class UsersRepository {
   async updateProfileById(
     userId: number,
     updates: UpdateUserProfileData,
+  ): Promise<UserProfile | null> {
+    const result = await this.usersRepository
+      .createQueryBuilder()
+      .update(User)
+      .set(updates)
+      .where('id = :id AND deleted_at IS NULL', { id: userId })
+      .returning([...PROFILE_COLUMNS])
+      .execute();
+
+    const raw: unknown = result.raw;
+    if (!Array.isArray(raw) || raw.length === 0) {
+      return null;
+    }
+
+    const row: unknown = raw[0];
+    if (!isUserProfile(row)) {
+      throw new Error('Unexpected returning row shape from users update');
+    }
+
+    return row;
+  }
+
+  async updatePasswordAndRevoke(
+    userId: number,
+    passwordHash: string,
   ): Promise<boolean> {
     const result = await this.usersRepository.update(
       { id: userId, deletedAt: IsNull() },
-      updates,
+      { passwordHash, refreshTokenHash: null },
     );
     return Boolean(result.affected);
   }
