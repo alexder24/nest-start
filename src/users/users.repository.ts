@@ -127,13 +127,26 @@ export class UsersRepository {
     });
   }
 
-  async updateRefreshTokenHash(
+  async saveRefreshTokenHashIfPasswordMatches(
     userId: number,
-    refreshTokenHash: string | null,
-  ): Promise<void> {
+    expectedPasswordHash: string,
+    refreshTokenHash: string,
+  ): Promise<boolean> {
+    const result = await this.usersRepository.update(
+      {
+        id: userId,
+        passwordHash: expectedPasswordHash,
+        deletedAt: IsNull(),
+      },
+      { refreshTokenHash },
+    );
+    return Boolean(result.affected);
+  }
+
+  async revokeRefreshToken(userId: number): Promise<void> {
     await this.usersRepository.update(
       { id: userId, deletedAt: IsNull() },
-      { refreshTokenHash },
+      { refreshTokenHash: null },
     );
   }
 

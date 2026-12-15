@@ -30,8 +30,11 @@ describe('AuthService', () => {
     findActiveAuthById: ReturnType<
       typeof vi.fn<UsersRepository['findActiveAuthById']>
     >;
-    updateRefreshTokenHash: ReturnType<
-      typeof vi.fn<UsersRepository['updateRefreshTokenHash']>
+    saveRefreshTokenHashIfPasswordMatches: ReturnType<
+      typeof vi.fn<UsersRepository['saveRefreshTokenHashIfPasswordMatches']>
+    >;
+    revokeRefreshToken: ReturnType<
+      typeof vi.fn<UsersRepository['revokeRefreshToken']>
     >;
     rotateRefreshTokenHash: ReturnType<
       typeof vi.fn<UsersRepository['rotateRefreshTokenHash']>
@@ -55,8 +58,9 @@ describe('AuthService', () => {
         vi.fn<UsersRepository['createWithRefreshToken']>(),
       findActiveAuthByLogin: vi.fn<UsersRepository['findActiveAuthByLogin']>(),
       findActiveAuthById: vi.fn<UsersRepository['findActiveAuthById']>(),
-      updateRefreshTokenHash:
-        vi.fn<UsersRepository['updateRefreshTokenHash']>(),
+      saveRefreshTokenHashIfPasswordMatches:
+        vi.fn<UsersRepository['saveRefreshTokenHashIfPasswordMatches']>(),
+      revokeRefreshToken: vi.fn<UsersRepository['revokeRefreshToken']>(),
       rotateRefreshTokenHash:
         vi.fn<UsersRepository['rotateRefreshTokenHash']>(),
     };
@@ -134,7 +138,9 @@ describe('AuthService', () => {
         refresh_token: 'refresh-7',
       });
       tokenService.hashRefreshToken.mockReturnValue('refresh-hash-7');
-      usersRepository.updateRefreshTokenHash.mockResolvedValue();
+      usersRepository.saveRefreshTokenHashIfPasswordMatches.mockResolvedValue(
+        true,
+      );
 
       const result = await authService.login({
         login: 'alice',
@@ -145,10 +151,9 @@ describe('AuthService', () => {
         access_token: 'access-7',
         refresh_token: 'refresh-7',
       });
-      expect(usersRepository.updateRefreshTokenHash).toHaveBeenCalledWith(
-        7,
-        'refresh-hash-7',
-      );
+      expect(
+        usersRepository.saveRefreshTokenHashIfPasswordMatches,
+      ).toHaveBeenCalledWith(7, 'stored-hash', 'refresh-hash-7');
     });
 
     it('throws identical UnauthorizedException for unknown user and wrong password', async () => {
@@ -170,18 +175,35 @@ describe('AuthService', () => {
 
       expect(tokenService.issuePair).not.toHaveBeenCalled();
     });
+
+    it('rejects login when password changed before refresh token is saved', async () => {
+      usersRepository.findActiveAuthByLogin.mockResolvedValue({
+        id: 7,
+        passwordHash: 'old-hash',
+      });
+      passwordHasher.verify.mockResolvedValue(true);
+      tokenService.issuePair.mockResolvedValue({
+        access_token: 'access-7',
+        refresh_token: 'refresh-7',
+      });
+      tokenService.hashRefreshToken.mockReturnValue('refresh-hash-7');
+      usersRepository.saveRefreshTokenHashIfPasswordMatches.mockResolvedValue(
+        false,
+      );
+
+      await expect(
+        authService.login({ login: 'alice', password: 'Password123!' }),
+      ).rejects.toThrow(new UnauthorizedException('Неверный логин или пароль'));
+    });
   });
 
   describe('logout', () => {
     it('clears refresh token hash in repository', async () => {
-      usersRepository.updateRefreshTokenHash.mockResolvedValue();
+      usersRepository.revokeRefreshToken.mockResolvedValue();
 
       await authService.logout(15);
 
-      expect(usersRepository.updateRefreshTokenHash).toHaveBeenCalledWith(
-        15,
-        null,
-      );
+      expect(usersRepository.revokeRefreshToken).toHaveBeenCalledWith(15);
     });
   });
 

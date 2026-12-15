@@ -68,13 +68,22 @@ export class AuthService {
       tokens.refresh_token,
     );
 
-    await this.usersRepository.updateRefreshTokenHash(user.id, refreshTokenHash);
+    const saved =
+      await this.usersRepository.saveRefreshTokenHashIfPasswordMatches(
+        user.id,
+        user.passwordHash,
+        refreshTokenHash,
+      );
+
+    if (!saved) {
+      throw new UnauthorizedException(AUTH_MESSAGES.INVALID_CREDENTIALS);
+    }
 
     return tokens;
   }
 
   async logout(userId: number): Promise<void> {
-    await this.usersRepository.updateRefreshTokenHash(userId, null);
+    await this.usersRepository.revokeRefreshToken(userId);
   }
 
   async refresh(refreshToken: string): Promise<TokenPair> {
@@ -90,7 +99,11 @@ export class AuthService {
     const user = await this.usersRepository.findActiveAuthById(userId);
     const tokenHash = this.tokenService.hashRefreshToken(refreshToken);
 
-    if (!user || !user.refreshTokenHash || user.refreshTokenHash !== tokenHash) {
+    if (
+      !user ||
+      !user.refreshTokenHash ||
+      user.refreshTokenHash !== tokenHash
+    ) {
       throw new UnauthorizedException(
         AUTH_MESSAGES.INVALID_OR_REVOKED_REFRESH_TOKEN,
       );
