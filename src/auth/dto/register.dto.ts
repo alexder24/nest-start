@@ -10,19 +10,19 @@ import {
   MinLength,
 } from 'class-validator';
 import {
-  normalizeEmail,
-  trimString,
+  normalizeEmailTransform,
+  trimTransform,
 } from '../../common/utils/string-transforms.js';
 import { USER_LIMITS } from '../../users/users.constants.js';
 
 export class RegisterDto {
-  @Transform(({ value }) => trimString(value))
+  @Transform(trimTransform)
   @IsString()
   @Matches(/\S/)
   @MaxLength(USER_LIMITS.LOGIN_MAX_LENGTH)
   login: string;
 
-  @Transform(({ value }) => normalizeEmail(value))
+  @Transform(normalizeEmailTransform)
   @IsEmail()
   @MaxLength(USER_LIMITS.EMAIL_MAX_LENGTH)
   email: string;
@@ -38,7 +38,7 @@ export class RegisterDto {
   @Max(USER_LIMITS.AGE_MAX)
   age: number;
 
-  @Transform(({ value }) => trimString(value))
+  @Transform(trimTransform)
   @IsString()
   @MaxLength(USER_LIMITS.DESCRIPTION_MAX_LENGTH)
   description: string;

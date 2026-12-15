@@ -43,6 +43,31 @@ describe('ApiExceptionFilter', () => {
     });
   });
 
+  it('filters out non-string items from message array and falls back when empty', () => {
+    const first = createHttpHost();
+    filter.catch(new BadRequestException({ message: [123, 'ok'] }), first.host);
+
+    expect(first.status).toHaveBeenCalledWith(400);
+    expect(first.json).toHaveBeenCalledWith({
+      statusCode: 400,
+      error: 'Bad Request',
+      message: ['ok'],
+    });
+
+    const second = createHttpHost();
+    filter.catch(
+      new BadRequestException({ message: [123, null] }),
+      second.host,
+    );
+
+    expect(second.status).toHaveBeenCalledWith(400);
+    expect(second.json).toHaveBeenCalledWith({
+      statusCode: 400,
+      error: 'Bad Request',
+      message: ['Bad Request Exception'],
+    });
+  });
+
   it('extracts string message from HttpException object body', () => {
     const { host, status, json } = createHttpHost();
     filter.catch(

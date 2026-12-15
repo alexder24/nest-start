@@ -8,7 +8,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { trimString } from '../../common/utils/string-transforms.js';
+import { trimTransform } from '../../common/utils/string-transforms.js';
 import { USERS_PAGINATION } from '../users.constants.js';
 
 export class GetUsersQueryDto {
@@ -38,7 +38,7 @@ export class GetUsersQueryDto {
   @Max(USERS_PAGINATION.MAX_LIMIT)
   limit: number = USERS_PAGINATION.DEFAULT_LIMIT;
 
-  @Transform(({ value }) => trimString(value))
+  @Transform(trimTransform)
   @IsOptional()
   @IsString()
   @MaxLength(USERS_PAGINATION.SEARCH_MAX_LENGTH)

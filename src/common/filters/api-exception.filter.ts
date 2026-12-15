@@ -11,6 +11,14 @@ import type { Response } from 'express';
 import { QueryFailedError } from 'typeorm';
 import { COMMON_MESSAGES, PG_ERROR_CODES } from '../common.constants.js';
 
+function isUnknownArray(value: unknown): value is unknown[] {
+  return Array.isArray(value);
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === 'string';
+}
+
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(ApiExceptionFilter.name);
@@ -36,10 +44,8 @@ export class ApiExceptionFilter implements ExceptionFilter {
     }
 
     if (typeof body === 'object' && body !== null && 'message' in body) {
-      if (Array.isArray(body.message)) {
-        const messages = body.message.filter(
-          (item): item is string => typeof item === 'string',
-        );
+      if (isUnknownArray(body.message)) {
+        const messages = body.message.filter(isString);
         if (messages.length > 0) {
           return messages;
         }

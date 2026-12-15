@@ -1,10 +1,10 @@
 import { Transform } from 'class-transformer';
 import { IsString, Matches, MaxLength } from 'class-validator';
-import { trimString } from '../../common/utils/string-transforms.js';
+import { trimTransform } from '../../common/utils/string-transforms.js';
 import { USER_LIMITS } from '../../users/users.constants.js';
 
 export class LoginDto {
-  @Transform(({ value }) => trimString(value))
+  @Transform(trimTransform)
   @IsString()
   @Matches(/\S/)
   @MaxLength(USER_LIMITS.LOGIN_MAX_LENGTH)
