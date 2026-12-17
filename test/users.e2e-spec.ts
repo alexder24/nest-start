@@ -233,6 +233,16 @@ describe('Users API (e2e)', () => {
     it('returns 400 for empty body, null fields, invalid values, or extra fields', async () => {
       const { body: user } = await registerUser(app);
 
+      const nonObjectRes = await request(app.getHttpServer())
+        .patch('/users/me')
+        .set('Authorization', `Bearer ${user.access_token}`)
+        .send([])
+        .expect(400);
+
+      expect((nonObjectRes.body as { message: string[] }).message).toContain(
+        'Ожидался JSON-объект',
+      );
+
       await request(app.getHttpServer())
         .patch('/users/me')
         .set('Authorization', `Bearer ${user.access_token}`)
@@ -392,20 +402,25 @@ describe('Users API (e2e)', () => {
         .expect(401);
 
       await request(app.getHttpServer())
+        .get('/users')
+        .set('Authorization', `Bearer ${targetUser.access_token}`)
+        .expect(401);
+
+      await request(app.getHttpServer())
         .get('/users/me')
         .set('Authorization', `Bearer ${targetUser.access_token}`)
-        .expect(404);
+        .expect(401);
 
       await request(app.getHttpServer())
         .patch('/users/me')
         .set('Authorization', `Bearer ${targetUser.access_token}`)
         .send({ description: 'After delete' })
-        .expect(404);
+        .expect(401);
 
       await request(app.getHttpServer())
         .delete('/users/me')
         .set('Authorization', `Bearer ${targetUser.access_token}`)
-        .expect(404);
+        .expect(401);
     });
   });
 });

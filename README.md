@@ -92,7 +92,16 @@ npm run start:prod
 
 ## Тесты и проверки
 
-E2E-тесты работают с базой данных из `.env`, требуют заранее применённых миграций и перед каждым тестом очищают таблицу `users`.
+E2E-тесты работают с отдельной тестовой базой данных из `.env.test` (при `NODE_ENV=test`), требуют заранее применённых миграций и перед каждым тестом очищают таблицу `users`.
+
+Подготовка тестовой БД:
+
+```bash
+cp .env.test.example .env.test
+# задайте JWT_ACCESS_SECRET и JWT_REFRESH_SECRET в .env.test
+docker compose exec postgres psql -U user -d postgres -c "CREATE DATABASE nest_start_test;"
+npm run migration:run:test
+```
 
 ```bash
 # unit-тесты

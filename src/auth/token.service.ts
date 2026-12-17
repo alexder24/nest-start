@@ -3,7 +3,11 @@ import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import jwtConfig from '../config/jwt.config.js';
-import { AUTH_MESSAGES, TOKEN_TYPES } from './auth.constants.js';
+import {
+  AUTH_MESSAGES,
+  JWT_SIGN_ALGORITHM,
+  TOKEN_TYPES,
+} from './auth.constants.js';
 
 export interface TokenPair {
   access_token: string;
@@ -25,7 +29,7 @@ export class TokenService {
       this.jwtService.signAsync(
         { sub, tokenType: TOKEN_TYPES.ACCESS },
         {
-          algorithm: 'HS256',
+          algorithm: JWT_SIGN_ALGORITHM,
           secret: this.config.accessSecret,
           expiresIn: this.config.accessTtlSeconds,
         },
@@ -33,7 +37,7 @@ export class TokenService {
       this.jwtService.signAsync(
         { sub, tokenType: TOKEN_TYPES.REFRESH, jti: randomUUID() },
         {
-          algorithm: 'HS256',
+          algorithm: JWT_SIGN_ALGORITHM,
           secret: this.config.refreshSecret,
           expiresIn: this.config.refreshTtlSeconds,
         },
@@ -57,6 +61,7 @@ export class TokenService {
         sub: string;
         tokenType: string;
       }>(token, {
+        algorithms: [JWT_SIGN_ALGORITHM],
         secret: this.config.refreshSecret,
       });
     } catch {

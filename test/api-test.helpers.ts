@@ -1,12 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
-import type { ConfigType } from '@nestjs/config';
+import { ConfigService, type ConfigType } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module.js';
+import {
+  JWT_SIGN_ALGORITHM,
+  TOKEN_TYPES,
+} from '../src/auth/auth.constants.js';
 import jwtConfig from '../src/config/jwt.config.js';
 
 export interface RegisterPayload {
@@ -50,6 +54,40 @@ export interface ApiErrorResponse {
   message: string[];
 }
 
+const TEST_DB_NAME_PATTERN = /(?:^|[_-])test(?:$|[_-])/i;
+
+function assertTestDatabaseConfig(app: INestApplication<App>): DataSource {
+  if (process.env.NODE_ENV !== 'test') {
+    throw new Error(
+      `Refusing to run e2e database cleanup outside test environment (NODE_ENV=${String(process.env.NODE_ENV)})`,
+    );
+  }
+
+  const configService = app.get(ConfigService);
+  const configuredDbName = configService.getOrThrow<string>('database.name');
+
+  if (!TEST_DB_NAME_PATTERN.test(configuredDbName)) {
+    throw new Error(
+      `Refusing to TRUNCATE non-test database "${configuredDbName}". Expected a test database name containing "test" (e.g. from .env.test).`,
+    );
+  }
+
+  const dataSource = app.get(DataSource);
+  const actualDbName =
+    dataSource.options.type === 'postgres' &&
+    typeof dataSource.options.database === 'string'
+      ? dataSource.options.database
+      : undefined;
+
+  if (!actualDbName || actualDbName !== configuredDbName) {
+    throw new Error(
+      `DataSource database mismatch: expected "${configuredDbName}", got "${String(actualDbName)}".`,
+    );
+  }
+
+  return dataSource;
+}
+
 export async function createTestApp(): Promise<INestApplication<App>> {
   const moduleFixture = await Test.createTestingModule({
     imports: [AppModule],
@@ -57,13 +95,14 @@ export async function createTestApp(): Promise<INestApplication<App>> {
 
   const app = moduleFixture.createNestApplication();
   await app.init();
+  assertTestDatabaseConfig(app);
   return app;
 }
 
 export async function clearUsersTable(
   app: INestApplication<App>,
 ): Promise<void> {
-  const dataSource = app.get(DataSource);
+  const dataSource = assertTestDatabaseConfig(app);
   await dataSource.query('TRUNCATE TABLE "users" RESTART IDENTITY CASCADE');
 }
 
@@ -106,9 +145,9 @@ export async function signExpiredAccessToken(
   const config = app.get<ConfigType<typeof jwtConfig>>(jwtConfig.KEY);
 
   return jwtService.signAsync(
-    { sub: String(userId), tokenType: 'access' },
+    { sub: String(userId), tokenType: TOKEN_TYPES.ACCESS },
     {
-      algorithm: 'HS256',
+      algorithm: JWT_SIGN_ALGORITHM,
       secret: config.accessSecret,
       expiresIn: -10,
     },
@@ -123,9 +162,9 @@ export async function signInvalidSecretAccessToken(
   const config = app.get<ConfigType<typeof jwtConfig>>(jwtConfig.KEY);
 
   return jwtService.signAsync(
-    { sub: String(userId), tokenType: 'access' },
+    { sub: String(userId), tokenType: TOKEN_TYPES.ACCESS },
     {
-      algorithm: 'HS256',
+      algorithm: JWT_SIGN_ALGORITHM,
       secret: `${config.accessSecret}_wrong`,
       expiresIn: 60,
     },

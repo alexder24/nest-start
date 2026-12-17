@@ -3,6 +3,8 @@ export const TOKEN_TYPES = {
   REFRESH: 'refresh',
 } as const;
 
+export const JWT_SIGN_ALGORITHM = 'HS256' as const;
+
 export const AUTH_MESSAGES = {
   INVALID_CREDENTIALS: 'Неверный логин или пароль',
   INVALID_OR_REVOKED_REFRESH_TOKEN: 'Токен отозван или недействителен',

@@ -9,7 +9,12 @@ import type { ConfigType } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
 import jwtConfig from '../../config/jwt.config.js';
-import { AUTH_MESSAGES, TOKEN_TYPES } from '../auth.constants.js';
+import { UsersRepository } from '../../users/users.repository.js';
+import {
+  AUTH_MESSAGES,
+  JWT_SIGN_ALGORITHM,
+  TOKEN_TYPES,
+} from '../auth.constants.js';
 
 interface JwtPayload {
   sub: string;
@@ -26,6 +31,7 @@ export class AuthGuard implements CanActivate {
     private readonly jwtService: JwtService,
     @Inject(jwtConfig.KEY)
     private readonly config: ConfigType<typeof jwtConfig>,
+    private readonly usersRepository: UsersRepository,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -39,6 +45,7 @@ export class AuthGuard implements CanActivate {
     let payload: JwtPayload;
     try {
       payload = await this.jwtService.verifyAsync<JwtPayload>(token, {
+        algorithms: [JWT_SIGN_ALGORITHM],
         secret: this.config.accessSecret,
       });
     } catch {
@@ -51,6 +58,11 @@ export class AuthGuard implements CanActivate {
       !Number.isInteger(userId) ||
       userId <= 0
     ) {
+      throw new UnauthorizedException(AUTH_MESSAGES.INVALID_OR_EXPIRED_TOKEN);
+    }
+
+    const isActive = await this.usersRepository.existsActiveById(userId);
+    if (!isActive) {
       throw new UnauthorizedException(AUTH_MESSAGES.INVALID_OR_EXPIRED_TOKEN);
     }
 

@@ -80,7 +80,17 @@ describe('Auth & Guard API (e2e)', () => {
       expect(body.statusCode).toBe(400);
       expect(body.error).toBe('Bad Request');
       expect(Array.isArray(body.message)).toBe(true);
-      expect(body.message.length).toBeGreaterThan(0);
+      expect(body.message).toContain('Возраст не может быть меньше 0');
+      expect(body.message).toContain('Поле extraField не допускается');
+
+      const nonObjectResponse = await request(app.getHttpServer())
+        .post('/auth/register')
+        .send([])
+        .expect(400);
+
+      expect((nonObjectResponse.body as ApiErrorResponse).message).toContain(
+        'Логин должен быть строкой',
+      );
 
       await request(app.getHttpServer())
         .post('/auth/register')

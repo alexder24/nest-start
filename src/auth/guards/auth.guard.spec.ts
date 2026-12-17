@@ -1,5 +1,7 @@
 import { type ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { vi } from 'vitest';
+import type { UsersRepository } from '../../users/users.repository.js';
 import { TOKEN_TYPES } from '../auth.constants.js';
 import { AuthGuard } from './auth.guard.js';
 
@@ -28,11 +30,25 @@ describe('AuthGuard', () => {
   };
 
   let jwtService: JwtService;
+  let usersRepository: {
+    existsActiveById: ReturnType<
+      typeof vi.fn<UsersRepository['existsActiveById']>
+    >;
+  };
   let guard: AuthGuard;
 
   beforeEach(() => {
     jwtService = new JwtService();
-    guard = new AuthGuard(jwtService, config);
+    usersRepository = {
+      existsActiveById: vi
+        .fn<UsersRepository['existsActiveById']>()
+        .mockResolvedValue(true),
+    };
+    guard = new AuthGuard(
+      jwtService,
+      config,
+      usersRepository as unknown as UsersRepository,
+    );
   });
 
   it('attaches user id for a valid access token', async () => {
@@ -45,7 +61,25 @@ describe('AuthGuard', () => {
     });
 
     await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(usersRepository.existsActiveById).toHaveBeenCalledWith(12);
     expect(request.user).toEqual({ id: 12 });
+  });
+
+  it('rejects valid access token when user is missing or soft-deleted', async () => {
+    usersRepository.existsActiveById.mockResolvedValueOnce(false);
+    const token = await jwtService.signAsync(
+      { sub: '12', tokenType: TOKEN_TYPES.ACCESS },
+      { secret: config.accessSecret, expiresIn: 60 },
+    );
+    const { context, request } = createHttpContext({
+      authorization: `Bearer ${token}`,
+    });
+
+    await expect(guard.canActivate(context)).rejects.toThrow(
+      UnauthorizedException,
+    );
+    expect(usersRepository.existsActiveById).toHaveBeenCalledWith(12);
+    expect(request.user).toBeUndefined();
   });
 
   it('rejects missing header, wrong tokenType, and non-integer sub', async () => {
@@ -75,5 +109,6 @@ describe('AuthGuard', () => {
     await expect(guard.canActivate(badSubCtx.context)).rejects.toThrow(
       UnauthorizedException,
     );
+    expect(usersRepository.existsActiveById).not.toHaveBeenCalled();
   });
 });

@@ -127,6 +127,10 @@ export class UsersRepository {
     });
   }
 
+  existsActiveById(userId: number): Promise<boolean> {
+    return this.usersRepository.existsBy({ id: userId });
+  }
+
   async saveRefreshTokenHashIfPasswordMatches(
     userId: number,
     expectedPasswordHash: string,

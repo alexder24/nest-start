@@ -5,6 +5,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
+import { createValidationException } from './common/pipes/validation-exception.factory.js';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter.js';
 import appConfig from './config/app.config.js';
 import databaseConfig from './config/database.config.js';
@@ -19,6 +20,7 @@ import { UsersModule } from './users/users.module.js';
     UsersModule,
     ConfigModule.forRoot({
       isGlobal: true,
+      envFilePath: process.env.NODE_ENV === 'test' ? '.env.test' : '.env',
       validationSchema: envSchema,
       load: [appConfig, databaseConfig, jwtConfig],
     }),
@@ -51,6 +53,7 @@ import { UsersModule } from './users/users.module.js';
           whitelist: true,
           forbidNonWhitelisted: true,
           transform: true,
+          exceptionFactory: createValidationException,
         }),
     },
     {
